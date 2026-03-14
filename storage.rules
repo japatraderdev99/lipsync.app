@@ -1,0 +1,9 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /uploads/{jobId}/{allPaths=**} {
+      // Allow read/write for now (add auth later)
+      allow read, write: if true;
+    }
+  }
+}

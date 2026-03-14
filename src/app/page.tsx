@@ -1,65 +1,154 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import FileDropzone from '@/components/FileDropzone';
+import VideoPreview from '@/components/VideoPreview';
+import AudioPreview from '@/components/AudioPreview';
+import { uploadAndCreateJob, type UploadProgress } from '@/lib/uploadFiles';
+import {
+  ACCEPTED_VIDEO_TYPES,
+  ACCEPTED_AUDIO_TYPES,
+  MAX_VIDEO_SIZE,
+  MAX_AUDIO_SIZE,
+} from '@/types';
+
+export default function HomePage() {
+  const router = useRouter();
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const canSubmit = videoFile && audioFile && !isUploading;
+
+  async function handleSubmit() {
+    if (!videoFile || !audioFile) return;
+
+    setIsUploading(true);
+    setError(null);
+
+    try {
+      const jobId = await uploadAndCreateJob(videoFile, audioFile, setUploadProgress);
+
+      // Trigger processing via API
+      const response = await fetch('/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || 'Failed to start processing');
+      }
+
+      router.push(`/jobs/${jobId}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao processar. Tente novamente.');
+      setIsUploading(false);
+      setUploadProgress(null);
+    }
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="min-h-screen bg-zinc-950 text-white">
+      <div className="max-w-3xl mx-auto px-4 py-16">
+        <div className="text-center mb-12">
+          <h1 className="text-4xl font-bold mb-3">LypSync</h1>
+          <p className="text-zinc-400 text-lg">
+            Sincronize os lábios de qualquer vídeo com um novo áudio usando IA
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+
+        <div className="space-y-6">
+          {/* Video Upload */}
+          <div>
+            <label className="block text-sm font-medium text-zinc-300 mb-2">
+              Vídeo
+            </label>
+            <FileDropzone
+              label="Selecione um vídeo (MP4, MOV, WebM)"
+              accept={ACCEPTED_VIDEO_TYPES}
+              maxSize={MAX_VIDEO_SIZE}
+              file={videoFile}
+              onFileSelected={setVideoFile}
+              icon={<span>🎬</span>}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <VideoPreview file={videoFile} />
+          </div>
+
+          {/* Audio Upload */}
+          <div>
+            <label className="block text-sm font-medium text-zinc-300 mb-2">
+              Áudio
+            </label>
+            <FileDropzone
+              label="Selecione um áudio (MP3, WAV, M4A)"
+              accept={ACCEPTED_AUDIO_TYPES}
+              maxSize={MAX_AUDIO_SIZE}
+              file={audioFile}
+              onFileSelected={setAudioFile}
+              icon={<span>🎵</span>}
+            />
+            <AudioPreview file={audioFile} />
+          </div>
+
+          {/* Upload Progress */}
+          {isUploading && uploadProgress && (
+            <div className="bg-zinc-900 rounded-xl p-4 space-y-3">
+              <p className="text-sm text-zinc-300">Enviando arquivos...</p>
+              <div>
+                <div className="flex justify-between text-xs text-zinc-500 mb-1">
+                  <span>Vídeo</span>
+                  <span>{Math.round(uploadProgress.videoProgress)}%</span>
+                </div>
+                <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-500 rounded-full transition-all duration-300"
+                    style={{ width: `${uploadProgress.videoProgress}%` }}
+                  />
+                </div>
+              </div>
+              <div>
+                <div className="flex justify-between text-xs text-zinc-500 mb-1">
+                  <span>Áudio</span>
+                  <span>{Math.round(uploadProgress.audioProgress)}%</span>
+                </div>
+                <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-blue-500 rounded-full transition-all duration-300"
+                    style={{ width: `${uploadProgress.audioProgress}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Error */}
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-4">
+              <p className="text-red-400 text-sm">{error}</p>
+            </div>
+          )}
+
+          {/* Submit Button */}
+          <button
+            onClick={handleSubmit}
+            disabled={!canSubmit}
+            className={`
+              w-full py-4 rounded-xl font-semibold text-lg transition-all duration-200
+              ${canSubmit
+                ? 'bg-blue-600 hover:bg-blue-500 cursor-pointer'
+                : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+              }
+            `}
           >
-            Documentation
-          </a>
+            {isUploading ? 'Enviando...' : 'Gerar Lip-Sync'}
+          </button>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
